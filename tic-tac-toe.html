@@ -51,10 +51,32 @@
     color: #fff;
     border-radius: 4px;
   }
+  #controls {
+    display: flex;
+    gap: 1.5rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.95rem;
+  }
+  #controls label { cursor: pointer; }
+  #controls select { font-size: 0.95rem; padding: 2px 4px; }
 </style>
 </head>
 <body>
   <h1>Tic-Tac-Toe</h1>
+  <div id="controls">
+    <label>Opponent:
+      <select id="mode">
+        <option value="human">Human</option>
+        <option value="cpu" selected>Computer</option>
+      </select>
+    </label>
+    <label>Difficulty:
+      <select id="difficulty">
+        <option value="easy">Easy</option>
+        <option value="hard" selected>Hard</option>
+      </select>
+    </label>
+  </div>
   <div id="status">X's turn</div>
   <div id="board"></div>
   <button id="reset">New Game</button>
@@ -63,7 +85,11 @@
   const boardEl = document.getElementById('board');
   const statusEl = document.getElementById('status');
   const resetBtn = document.getElementById('reset');
+  const modeEl = document.getElementById('mode');
+  const diffEl = document.getElementById('difficulty');
 
+  const HUMAN = 'X';
+  const CPU = 'O';
   const WINS = [
     [0,1,2],[3,4,5],[6,7,8],
     [0,3,6],[1,4,7],[2,5,8],
@@ -87,35 +113,100 @@
     }
   }
 
-  function onCellClick(e) {
-    const i = +e.currentTarget.dataset.index;
-    if (gameOver || board[i]) return;
-    board[i] = current;
-    e.currentTarget.textContent = current;
-    e.currentTarget.classList.add('taken', current.toLowerCase());
+  function placeMove(i, player) {
+    board[i] = player;
+    const cell = boardEl.children[i];
+    cell.textContent = player;
+    cell.classList.add('taken', player.toLowerCase());
+  }
 
-    const winLine = getWinningLine();
-    if (winLine) {
+  function resolveTurn() {
+    if (winnerOn(board)) {
       statusEl.textContent = `${current} wins!`;
       gameOver = true;
-      return;
+      return true;
     }
     if (board.every(Boolean)) {
       statusEl.textContent = "It's a draw!";
       gameOver = true;
-      return;
+      return true;
     }
+    return false;
+  }
+
+  function onCellClick(e) {
+    const i = +e.currentTarget.dataset.index;
+    if (gameOver || board[i]) return;
+    const vsCpu = modeEl.value === 'cpu';
+    if (vsCpu && current !== HUMAN) return;
+
+    placeMove(i, current);
+    if (resolveTurn()) return;
     current = current === 'X' ? 'O' : 'X';
+    statusEl.textContent = `${current}'s turn`;
+
+    if (vsCpu && current === CPU && !gameOver) {
+      statusEl.textContent = 'Computer thinking...';
+      setTimeout(cpuMove, 250);
+    }
+  }
+
+  function cpuMove() {
+    if (gameOver) return;
+    const move = diffEl.value === 'hard' ? bestMove(board, CPU) : randomMove(board);
+    if (move == null) return;
+    placeMove(move, CPU);
+    if (resolveTurn()) return;
+    current = HUMAN;
     statusEl.textContent = `${current}'s turn`;
   }
 
-  function getWinningLine() {
-    return WINS.find(([a,b,c]) =>
-      board[a] && board[a] === board[b] && board[a] === board[c]
-    );
+  function randomMove(b) {
+    const empty = b.map((v, i) => v ? -1 : i).filter((i) => i >= 0);
+    if (!empty.length) return null;
+    return empty[Math.floor(Math.random() * empty.length)];
+  }
+
+  function bestMove(b, player) {
+    let bestScore = -Infinity, bestIdx = null;
+    for (let i = 0; i < 9; i++) {
+      if (b[i]) continue;
+      b[i] = player;
+      const score = minimax(b, false);
+      b[i] = '';
+      if (score > bestScore) { bestScore = score; bestIdx = i; }
+    }
+    return bestIdx;
+  }
+
+  function minimax(b, cpuTurn) {
+    const w = winnerOn(b);
+    if (w === CPU) return 1;
+    if (w === HUMAN) return -1;
+    if (b.every(Boolean)) return 0;
+
+    const player = cpuTurn ? CPU : HUMAN;
+    let best = cpuTurn ? -Infinity : Infinity;
+    for (let i = 0; i < 9; i++) {
+      if (b[i]) continue;
+      b[i] = player;
+      const score = minimax(b, !cpuTurn);
+      b[i] = '';
+      best = cpuTurn ? Math.max(best, score) : Math.min(best, score);
+    }
+    return best;
+  }
+
+  function winnerOn(b) {
+    for (const [a, c, d] of WINS) {
+      if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a];
+    }
+    return null;
   }
 
   resetBtn.addEventListener('click', init);
+  modeEl.addEventListener('change', init);
+  diffEl.addEventListener('change', init);
   init();
 
   if ('serviceWorker' in navigator) {

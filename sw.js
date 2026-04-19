@@ -1,4 +1,4 @@
-const CACHE = 'tictactoe-v1';
+const CACHE = 'tictactoe-v2';
 const ASSETS = [
   'tic-tac-toe.html',
   'manifest.webmanifest',
