@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#333333">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Tic-Tac-Toe</title>
+<style>
+  body {
+    font-family: system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem;
+    background: #f5f5f5;
+  }
+  h1 { margin-bottom: 0.5rem; }
+  #status { margin: 1rem 0; font-size: 1.25rem; }
+  #board {
+    display: grid;
+    grid-template-columns: repeat(3, 100px);
+    grid-template-rows: repeat(3, 100px);
+    gap: 6px;
+    background: #333;
+    padding: 6px;
+    border-radius: 8px;
+  }
+  .cell {
+    background: #fff;
+    font-size: 3rem;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+  }
+  .cell.x { color: #e74c3c; }
+  .cell.o { color: #3498db; }
+  .cell.taken { cursor: not-allowed; }
+  button {
+    margin-top: 1.5rem;
+    padding: 0.5rem 1.25rem;
+    font-size: 1rem;
+    cursor: pointer;
+    border: none;
+    background: #333;
+    color: #fff;
+    border-radius: 4px;
+  }
+  #controls {
+    display: flex;
+    gap: 1.5rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.95rem;
+  }
+  #controls label { cursor: pointer; }
+  #controls select { font-size: 0.95rem; padding: 2px 4px; }
+</style>
+</head>
+<body>
+  <h1>Tic-Tac-Toe</h1>
+  <div id="controls">
+    <label>Opponent:
+      <select id="mode">
+        <option value="human">Human</option>
+        <option value="cpu" selected>Computer</option>
+      </select>
+    </label>
+    <label>Difficulty:
+      <select id="difficulty">
+        <option value="easy">Easy</option>
+        <option value="hard" selected>Hard</option>
+      </select>
+    </label>
+  </div>
+  <div id="status">X's turn</div>
+  <div id="board"></div>
+  <button id="reset">New Game</button>
+
+<script>
+  const boardEl = document.getElementById('board');
+  const statusEl = document.getElementById('status');
+  const resetBtn = document.getElementById('reset');
+  const modeEl = document.getElementById('mode');
+  const diffEl = document.getElementById('difficulty');
+
+  const HUMAN = 'X';
+  const CPU = 'O';
+  const WINS = [
+    [0,1,2],[3,4,5],[6,7,8],
+    [0,3,6],[1,4,7],[2,5,8],
+    [0,4,8],[2,4,6],
+  ];
+
+  let board, current, gameOver;
+
+  function init() {
+    board = Array(9).fill('');
+    current = 'X';
+    gameOver = false;
+    statusEl.textContent = "X's turn";
+    boardEl.innerHTML = '';
+    for (let i = 0; i < 9; i++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.index = i;
+      cell.addEventListener('click', onCellClick);
+      boardEl.appendChild(cell);
+    }
+  }
+
+  function placeMove(i, player) {
+    board[i] = player;
+    const cell = boardEl.children[i];
+    cell.textContent = player;
+    cell.classList.add('taken', player.toLowerCase());
+  }
+
+  function resolveTurn() {
+    if (winnerOn(board)) {
+      statusEl.textContent = `${current} wins!`;
+      gameOver = true;
+      return true;
+    }
+    if (board.every(Boolean)) {
+      statusEl.textContent = "It's a draw!";
+      gameOver = true;
+      return true;
+    }
+    return false;
+  }
+
+  function onCellClick(e) {
+    const i = +e.currentTarget.dataset.index;
+    if (gameOver || board[i]) return;
+    const vsCpu = modeEl.value === 'cpu';
+    if (vsCpu && current !== HUMAN) return;
+
+    placeMove(i, current);
+    if (resolveTurn()) return;
+    current = current === 'X' ? 'O' : 'X';
+    statusEl.textContent = `${current}'s turn`;
+
+    if (vsCpu && current === CPU && !gameOver) {
+      statusEl.textContent = 'Computer thinking...';
+      setTimeout(cpuMove, 250);
+    }
+  }
+
+  function cpuMove() {
+    if (gameOver) return;
+    const move = diffEl.value === 'hard' ? bestMove(board, CPU) : randomMove(board);
+    if (move == null) return;
+    placeMove(move, CPU);
+    if (resolveTurn()) return;
+    current = HUMAN;
+    statusEl.textContent = `${current}'s turn`;
+  }
+
+  function randomMove(b) {
+    const empty = b.map((v, i) => v ? -1 : i).filter((i) => i >= 0);
+    if (!empty.length) return null;
+    return empty[Math.floor(Math.random() * empty.length)];
+  }
+
+  function bestMove(b, player) {
+    let bestScore = -Infinity, bestIdx = null;
+    for (let i = 0; i < 9; i++) {
+      if (b[i]) continue;
+      b[i] = player;
+      const score = minimax(b, false);
+      b[i] = '';
+      if (score > bestScore) { bestScore = score; bestIdx = i; }
+    }
+    return bestIdx;
+  }
+
+  function minimax(b, cpuTurn) {
+    const w = winnerOn(b);
+    if (w === CPU) return 1;
+    if (w === HUMAN) return -1;
+    if (b.every(Boolean)) return 0;
+
+    const player = cpuTurn ? CPU : HUMAN;
+    let best = cpuTurn ? -Infinity : Infinity;
+    for (let i = 0; i < 9; i++) {
+      if (b[i]) continue;
+      b[i] = player;
+      const score = minimax(b, !cpuTurn);
+      b[i] = '';
+      best = cpuTurn ? Math.max(best, score) : Math.min(best, score);
+    }
+    return best;
+  }
+
+  function winnerOn(b) {
+    for (const [a, c, d] of WINS) {
+      if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a];
+    }
+    return null;
+  }
+
+  resetBtn.addEventListener('click', init);
+  modeEl.addEventListener('change', init);
+  diffEl.addEventListener('change', init);
+  init();
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
+</script>
+</body>
+</html>
